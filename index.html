@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Property Investment Platform</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Chart.js for visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f7f9fb; }
+        .card { background-color: white; border-radius: 1rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); padding: 1.5rem; transition: all 0.3s ease;}
+        .input-group label { font-weight: 500; }
+        .input-group input, .input-group select {
+            border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 0.5rem; width: 100%; transition: border-color 0.2s;
+        }
+        .input-group input:focus, .input-group select:focus {outline: none; border-color: #3b82f6; box-shadow: 0 0 0 1px #3b82f6;}
+        .cash-flow-positive { background-color: #d1fae5; color: #065f46; border: 2px solid #34d399; }
+        .cash-flow-negative { background-color: #fee2e2; color: #991b1b; border: 2px solid #f87171; }
+        .cash-flow-neutral { background-color: #f1f5f9; color: #374151; border: 2px solid #cbd5e1; }
+        
+        /* Drawing Canvas specific style */
+        #drawing_canvas { border: 1px solid #ccc; cursor: crosshair; touch-action: none; background-color: white; border-radius: 0.5rem; }
+
+        /* Modal specific styles */
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.7); display: none; justify-content: center; align-items: center; z-index: 1000; }
+        /* Adjusted max-width for better mobile display */
+        .modal-content { background: #fff; padding: 1.5rem; border-radius: 1rem; max-width: 95%; width: 800px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); max-height: 95vh; display: flex; flex-direction: column; }
+
+        /* Action Modal Specifics */
+        .action-modal-content { max-width: 450px; width: 90%; }
+        
+        /* Sidebar Property Item Styling */
+        .property-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem;
+            margin-bottom: 0.5rem;
+            border-radius: 0.5rem;
+            background-color: #f3f4f6;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .property-item:hover {
+            background-color: #e5e7eb;
+        }
+        .property-item.active {
+            background-color: #e0f2fe; /* Light blue */
+            border: 2px solid #3b82f6; /* Blue border */
+        }
+        .property-item .actions {
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        .property-item:hover .actions {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+<!-- The loading overlay was removed as there is no remote connection/auth step now. -->
+
+<!-- ACTION/PROMPT MODAL -->
+<div id="action-modal" class="modal">
+    <div class="modal-content action-modal-content">
+        <h2 id="action-modal-title" class="text-2xl font-bold text-gray-800 mb-4 border-b pb-2">Action Title</h2>
+        <p id="action-modal-message" class="mb-4 text-gray-600">Action message.</p>
+        
+        <input type="text" id="action-modal-input" class="w-full p-2 border border-gray-300 rounded-lg mb-6 hidden focus:border-blue-500 focus:ring-1 focus:ring-blue-500" placeholder="Enter new value">
+
+        <div class="flex justify-end space-x-3">
+            <button id="action-modal-cancel" class="px-4 py-2 bg-gray-300 text-gray-800 font-semibold rounded-lg hover:bg-gray-400 transition">Cancel</button>
+            <button id="action-modal-confirm" class="px-4 py-2 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition">Confirm</button>
+        </div>
+    </div>
+</div>
+
+<!-- NOTEPAD MODAL (Hidden by default) -->
+<div id="notepad-modal" class="modal">
+    <div class="modal-content">
+        <div class="flex justify-between items-center border-b pb-3 mb-4">
+            <h2 class="text-3xl font-bold text-purple-600">Notepad & Sketchpad 📝</h2>
+            <button id="close-notepad-btn" class="text-gray-500 hover:text-gray-900 text-3xl font-semibold leading-none">&times;</button>
+        </div>
+
+        <!-- Tabs -->
+        <div class="flex border-b border-gray-200 mb-4 flex-shrink-0">
+            <button id="tab_text" class="px-6 py-3 text-lg font-semibold rounded-t-lg bg-white text-blue-600 border-b-2 border-blue-600 transition duration-150">Text Notes</button>
+            <button id="tab_draw" class="px-6 py-3 text-lg font-semibold text-gray-600 hover:bg-gray-100 transition duration-150 border-b-2 border-transparent">Drawing Canvas</button>
+        </div>
+        
+        <!-- Tab Content Container -->
+        <div class="flex-grow overflow-y-auto">
+            
+            <!-- Text Content (Adjusted for mobile responsiveness) -->
+            <div id="notepad-content-text" class="h-[300px] sm:h-[450px]">
+                <textarea id="notepad_text" rows="15" placeholder="Write investment strategies, notes on tenant calls, or property inspection details here. Emojis welcome! ✍️🏠" class="w-full h-full p-3 border rounded-lg focus:ring-purple-500 focus:border-purple-500"></textarea>
+                <p class="text-sm text-gray-500 mt-2">Notes auto-save when you stop typing for 1 second.</p>
+            </div>
+
+            <!-- Drawing Content (Adjusted for mobile responsiveness) -->
+            <div id="notepad-content-draw" class="hidden h-[300px] sm:h-[450px] flex flex-col">
+                <div class="flex flex-wrap items-center space-x-4 mb-4 p-2 bg-gray-100 rounded-lg flex-shrink-0">
+                    <label class="font-medium text-gray-700">Quick Colors:</label>
+                    <div id="color-palette" class="flex space-x-2">
+                        <button class="color-select-btn h-8 w-8 rounded-full shadow border-2 border-black" style="background-color: #000000;" data-color="#000000"></button>
+                        <button class="color-select-btn h-8 w-8 rounded-full shadow border-2 border-red-600" style="background-color: #dc2626;" data-color="#dc2626"></button>
+                        <button class="color-select-btn h-8 w-8 rounded-full shadow border-2 border-blue-600" style="background-color: #2563eb;" data-color="#2563eb"></button>
+                        <button class="color-select-btn h-8 w-8 rounded-full shadow border-2 border-green-600" style="background-color: #16a34a;" data-color="#16a34a"></button>
+                        <button class="color-select-btn h-8 w-8 rounded-full shadow border-2 border-yellow-500" style="background-color: #f59e0b;" data-color="#f59e0b"></button>
+                    </div>
+                    <label class="font-medium text-gray-700 ml-4">Custom:</label>
+                    <input type="color" id="color_picker" value="#000000" class="h-8 w-8 rounded-full border-2 border-gray-300 cursor-pointer">
+                    <label class="font-medium text-gray-700 ml-4">Thickness:</label>
+                    <input type="range" id="line_thickness" min="1" max="20" value="5" class="w-24">
+                    <button id="clear_canvas_btn" class="ml-auto px-4 py-2 bg-red-500 text-white font-semibold rounded-lg hover:bg-red-600 transition duration-150 shadow-md">
+                        Clear Sketch
+                    </button>
+                </div>
+                <div id="drawing-container" class="w-full flex-grow border border-gray-300 rounded-lg shadow-inner">
+                    <canvas id="drawing_canvas" style="display: block; width: 100%; height: 100%;"></canvas>
+                </div>
+                <p class="text-sm text-gray-500 mt-2 flex-shrink-0">Sketch quick floor plans or debt charts. Supports mouse and touch drawing! 👆</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Main Application Layout (Modified for Mobile Responsiveness) -->
+<div class="flex h-screen bg-gray-50 overflow-hidden">
+    <!-- Mobile Menu Button for Sidebar -->
+    <button id="sidebar-toggle-btn" class="lg:hidden fixed top-4 left-4 z-40 p-3 bg-blue-600 text-white rounded-full shadow-lg transition duration-300 transform hover:scale-105">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+    </button>
+    
+    <!-- Sidebar: Property List (Fixed, Collapsible on mobile) -->
+    <div id="sidebar" class="fixed inset-y-0 left-0 transform -translate-x-full lg:translate-x-0 transition-transform duration-300 ease-in-out w-72 bg-white p-6 shadow-xl flex flex-col flex-shrink-0 z-30">
+        <h1 class="text-3xl font-extrabold text-blue-800 mb-6 border-b pb-3">REI Analyst 💰</h1>
+        <div class="flex justify-between items-center mb-4">
+            <h2 class="text-lg font-semibold text-gray-700">Property Profiles</h2>
+            <!-- Updated button to use the new addNewProperty -->
+            <button id="add-property-btn" onclick="addNewProperty()" class="bg-purple-500 text-white p-2 rounded-full shadow-md hover:bg-purple-600 transition" title="Add New Property">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+            </button>
+        </div>
+        <div id="property-list" class="flex-grow overflow-y-auto mb-4">
+            <!-- Property items will be rendered here -->
+        </div>
+        <div class="mt-auto pt-4 border-t border-gray-100 text-xs text-gray-500">
+            <p>Status: <span id="save-status" class="font-medium text-blue-600">Idle</span></p>
+            <p>Data Storage: <span id="current-user-id" class="break-all font-mono">Local Storage</span></p>
+        </div>
+    </div>
+
+    <!-- Main Content Area (Adjusted for sidebar offset on large screens) -->
+    <div id="main-content" class="flex-grow overflow-y-auto p-4 sm:p-8 lg:ml-72 transition-all duration-300 ease-in-out">
+        <div class="max-w-7xl mx-auto">
+            <header class="flex justify-between items-center mb-8 pb-4 border-b">
+                <h1 class="text-2xl sm:text-4xl font-bold text-gray-900 truncate"><span id="current-property-name">Loading Property...</span> Analysis</h1>
+                <button id="open-notepad-btn" class="flex items-center space-x-2 px-3 py-1 sm:px-4 sm:py-2 bg-pink-500 text-white font-semibold rounded-full shadow-lg hover:bg-pink-600 transition transform hover:scale-105 text-sm sm:text-base">
+                    <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                    <span class="hidden sm:inline">Notepad</span>
+                </button>
+            </header>
+
+            <!-- Grid: Defaults to 1 column on mobile, expands to 3 on large screens -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                
+                <!-- Financial Inputs Card -->
+                <div class="lg:col-span-1 card">
+                    <h2 class="text-2xl font-semibold text-gray-800 mb-6 border-b pb-3">Financial Inputs</h2>
+                    <div class="space-y-4" oninput="saveCurrentProperty()">
+                        <!-- Acquisition & Rent -->
+                        <div class="input-group">
+                            <label for="input_purchasePrice">Purchase Price ($)</label>
+                            <input type="number" id="input_purchasePrice" placeholder="200000" min="0">
+                        </div>
+                        
+                        <!-- CASH DOWN PAYMENT (%) INPUT -->
+                        <div class="input-group">
+                            <label for="input_downPayment">Cash Down Payment (%)</label>
+                            <input type="number" id="input_downPayment" placeholder="20" min="0" max="100">
+                        </div>
+
+                        <!-- CASH DOWN PAYMENT ($) DISPLAY (Styled like a read-only input, matching the image) -->
+                        <div class="input-group">
+                            <label>Cash Down Payment ($)</label>
+                            <div id="calculatedDownPaymentDisplay" 
+                                class="p-2 w-full text-lg font-bold text-green-700 bg-green-50 border-2 border-green-400 rounded-lg shadow-inner">
+                                $0
+                            </div>
+                        </div>
+
+                        <div class="input-group">
+                            <label for="input_monthlyRent">Expected Monthly Rent ($)</label>
+                            <input type="number" id="input_monthlyRent" placeholder="1500" min="0">
+                        </div>
+                        <div class="input-group">
+                            <label for="input_propertySize">Property Size (sq ft)</label>
+                            <input type="number" id="input_propertySize" placeholder="1200" min="0">
+                        </div>
+                        <hr class="my-4">
+
+                        <!-- Abstract Annual Expense Rates (as percentage of rent) -->
+                        <h3 class="text-lg font-medium text-gray-700">Annual Expense Rates (% of Rent)</h3>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="input-group">
+                                <label for="input_mgmtRate">Management (%)</label>
+                                <input type="number" id="input_mgmtRate" placeholder="8" min="0" max="100">
+                            </div>
+                            <div class="input-group">
+                                <label for="input_leasingRate">Leasing/T'n-Over (%)</label>
+                                <input type="number" id="input_leasingRate" placeholder="8" min="0" max="100">
+                            </div>
+                            <div class="input-group">
+                                <label for="input_vacancyRate">Vacancy Allowance (%)</label>
+                                <input type="number" id="input_vacancyRate" placeholder="8" min="0" max="100">
+                            </div>
+                            <div class="input-group">
+                                <label for="input_tenantDamageRate">Damage/Repairs Allowance (%)</label>
+                                <input type="number" id="input_tenantDamageRate" placeholder="2" min="0" max="100">
+                            </div>
+                        </div>
+                        
+                        <div class="input-group">
+                            <label for="input_annualReserve">Annual Capital Reserve ($)</label>
+                            <input type="number" id="input_annualReserve" placeholder="1500" min="0">
+                        </div>
+                        
+                        <hr class="my-4">
+
+                        <!-- Monthly Fixed Expenses -->
+                        <h3 class="text-lg font-medium text-gray-700">Monthly Fixed Expenses ($)</h3>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="input-group">
+                                <label for="input_principal">Principal (P)</label>
+                                <input type="number" id="input_principal" placeholder="500" min="0">
+                            </div>
+                            <div class="input-group">
+                                <label for="input_profit">Interest (I)</label>
+                                <input type="number" id="input_profit" placeholder="500" min="0">
+                            </div>
+                            <div class="input-group">
+                                <label for="input_propertyTax">Property Tax</label>
+                                <input type="number" id="input_propertyTax" placeholder="200" min="0">
+                            </div>
+                            <div class="input-group">
+                                <label for="input_insurance">Insurance</label>
+                                <input type="number" id="input_insurance" placeholder="100" min="0">
+                            </div>
+                            <div class="input-group">
+                                <label for="input_hoaFee">HOA Fee</label>
+                                <input type="number" id="input_hoaFee" placeholder="0" min="0">
+                            </div>
+                            <div class="input-group">
+                                <label for="input_utilitiesOther">Utilities & Other</label>
+                                <input type="number" id="input_utilitiesOther" placeholder="0" min="0">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Results and Chart -->
+                <div class="lg:col-span-2 space-y-8">
+                    
+                    <!-- Cash Flow Summary -->
+                    <div id="cash-flow-container" class="card text-center transition duration-500 ease-in-out p-6 cash-flow-neutral">
+                        <p class="text-lg sm:text-2xl font-semibold mb-2 text-gray-600">Net Cash Flow Status</p>
+                        <h3 id="cf-status" class="text-3xl sm:text-4xl font-extrabold mb-4">Cash Flow Neutral. ⚖️</h3>
+                        <div class="flex justify-around items-center pt-4 border-t border-gray-200">
+                            <div>
+                                <p class="text-base sm:text-lg font-medium">Monthly Cash Flow</p>
+                                <p id="monthlyCashFlowDisplay" class="text-2xl sm:text-3xl font-bold mt-1 text-gray-900">$0</p>
+                            </div>
+                            <div class="h-16 w-px bg-gray-300"></div>
+                            <div>
+                                <p class="text-base sm:text-lg font-medium">Annual Cash Flow</p>
+                                <p id="annualCashFlowDisplay" class="text-2xl sm:text-3xl font-bold mt-1 text-gray-900">$0</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Metrics and Details -->
+                    <div class="card grid grid-cols-2 gap-6">
+                        <h2 class="col-span-2 text-2xl font-semibold text-gray-800 mb-2 border-b pb-2">Key Metrics & Expenses</h2>
+                        
+                        <div class="space-y-2">
+                            <p class="text-base sm:text-lg font-medium text-blue-600">Annual Gross Rent:</p>
+                            <p id="totalAnnualRentDisplay" class="text-xl sm:text-2xl font-bold">$0</p>
+                        </div>
+                        <div class="space-y-2">
+                            <p class="text-base sm:text-lg font-medium text-red-600">Total Annual Operating Costs:</p>
+                            <p id="totalExpenseDisplay" class="text-xl sm:text-2xl font-bold">$0</p>
+                        </div>
+                        
+                        <!-- REMOVED: This metric is now displayed above in the Input section -->
+                        <!-- 
+                        <div class="space-y-2">
+                            <p class="text-base sm:text-lg font-medium text-purple-600">Calculated Down Payment ($):</p>
+                            <p id="calculatedDownPaymentDisplay" class="text-xl sm:text-2xl font-bold">$0</p>
+                        </div> 
+                        -->
+
+                        <div class="space-y-2">
+                            <p class="text-base sm:text-lg font-medium text-green-600">Capitalization Rate (Cap Rate):</p>
+                            <p id="capRateDisplay" class="text-xl sm:text-2xl font-bold">0.00%</p>
+                        </div>
+                        <div class="space-y-2">
+                            <p class="text-base sm:text-lg font-medium text-green-700">Cash-on-Cash Return (CoC):</p>
+                            <p id="cocReturnDisplay" class="text-xl sm:text-2xl font-bold">0.00%</p>
+                        </div>
+                        
+                        <div class="col-span-2">
+                            <h3 class="text-xl font-semibold text-gray-700 mt-4 mb-3">Estimated Monthly Abstract Expenses (Based on Rent)</h3>
+                            <ul class="space-y-1 text-gray-600">
+                                <li class="flex justify-between"><span>Management Fee:</span><span id="display_mgmtFee" class="font-medium text-right">$0 /mo (0%)</span></li>
+                                <li class="flex justify-between"><span>Leasing/Turnover Fee:</span><span id="display_leasingFee" class="font-medium text-right">$0 /mo (0%)</span></li>
+                                <li class="flex justify-between"><span>Vacancy Allowance:</span><span id="display_vacancyAllowance" class="font-medium text-right">$0 /mo (0%)</span></li>
+                                <li class="flex justify-between"><span>Damage/Repairs Allowance:</span><span id="display_tenantDamageAllowance" class="font-medium text-right">$0 /mo (0%)</span></li>
+                                <li class="flex justify-between"><span>Annual Reserve:</span><span id="display_annualReserve" class="font-medium text-right">$0 /mo</span></li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <!-- Chart Visualization -->
+                    <div class="card h-[350px] sm:h-[450px]">
+                        <canvas id="expenseChart" class="w-full h-full"></canvas>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- GLOBAL STATE & SERVICES (Using localStorage for persistence) ---
+    const STORAGE_KEY = 'REI_PLATFORM_DATA_V1';
+    let properties = []; // Local array to hold all property data
+    let currentPropertyId = null; // ID of the currently selected property
+    let expenseChartInstance = null; // Chart instance
+    let saveTimeout;
+    const userId = 'LOCAL_USER'; // Placeholder for user ID
+
+    // --- Utility Functions ---
+    const toCurrency = n => isNaN(n) ? "$0" : new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD', maximumFractionDigits: 0}).format(n);
+    const toPercent = n => isNaN(n) || n === Infinity ? "0.00%" : (n * 100).toFixed(2) + '%';
+    const generateId = () => Date.now().toString(36) + Math.random().toString(36).substring(2);
+    
+    // --- DEFAULT PROPERTY DATA ---
+    const DEFAULT_PROPERTY_DATA = {
+        purchasePrice: 250000,
+        downPaymentPct: 20, // CHANGED: Now stored as percentage
+        monthlyRent: 2000,
+        mgmtRate: 8, // %
+        leasingRate: 8, // %
+        vacancyRate: 8, // %
+        tenantDamageRate: 2, // %
+        annualReserve: 1500, // $
+        principalMonthly: 700,
+        profitMonthly: 600,
+        propertyTaxMonthly: 250,
+        insuranceMonthly: 100,
+        hoaFeeMonthly: 50,
+        utilitiesOtherMonthly: 0,
+        propertySize: 1500,
+        notepadText: "New property analysis started. Remember to verify market rent and local tax rates!",
+        drawingData: ""
+    };
+
+    // --- Custom Modal/Action Logic ---
+    const actionModal = document.getElementById('action-modal');
+    const actionModalTitle = document.getElementById('action-modal-title');
+    const actionModalMessage = document.getElementById('action-modal-message');
+    const actionModalInput = document.getElementById('action-modal-input');
+    const actionModalConfirm = document.getElementById('action-modal-confirm');
+    const actionModalCancel = document.getElementById('action-modal-cancel');
+
+    /**
+     * Shows a promise-based modal for confirmation or text input (prompt).
+     */
+    const showActionModal = (type, title, message, defaultValue) => {
+        return new Promise((resolve, reject) => {
+            actionModalTitle.textContent = title;
+            actionModalMessage.innerHTML = message; // Use innerHTML to allow **bold**
+            
+            // Setup for PROMPT vs. CONFIRM
+            if (type === 'prompt') {
+                actionModalInput.value = defaultValue || '';
+                actionModalInput.classList.remove('hidden');
+                actionModalConfirm.textContent = 'Save';
+            } else {
+                actionModalInput.classList.add('hidden');
+                actionModalInput.value = '';
+                actionModalConfirm.textContent = 'Confirm';
+            }
+
+            // Show the modal
+            actionModal.style.display = 'flex';
+
+            // Clean up existing listeners to avoid double execution
+            let confirmHandler = () => {
+                cleanup();
+                if (type === 'prompt') {
+                    resolve(actionModalInput.value);
+                } else {
+                    resolve(true);
+                }
+            };
+
+            let cancelHandler = () => {
+                cleanup();
+                reject(new Error('Action cancelled'));
+            };
+
+            const cleanup = () => {
+                actionModal.style.display = 'none';
+                actionModalConfirm.removeEventListener('click', confirmHandler);
+                actionModalCancel.removeEventListener('click', cancelHandler);
+            };
+
+            actionModalConfirm.addEventListener('click', confirmHandler);
+            actionModalCancel.addEventListener('click', cancelHandler);
+        });
+    };
+    
+    // --- LocalStorage Persistence Functions ---
+
+    /** Gets the data object for the current property. */
+    const getCurrentProperty = () => properties.find(p => p.id === currentPropertyId);
+
+    /** Updates the data for the current property in the local array. */
+    const updateCurrentPropertyData = (updates) => {
+        const currentProperty = getCurrentProperty();
+        if (currentProperty) {
+            currentProperty.data = { ...currentProperty.data, ...updates };
+        }
+    };
+
+    /** Loads data from localStorage on app start. */
+    const loadDataFromLocal = () => {
+        const dataString = localStorage.getItem(STORAGE_KEY);
+        if (dataString) {
+            try {
+                const data = JSON.parse(dataString);
+                properties = data.properties || [];
+                currentPropertyId = data.currentPropertyId || (properties.length > 0 ? properties[0].id : null);
+                document.getElementById('save-status').textContent = 'Loaded from Local Storage';
+                return true;
+            } catch (e) {
+                console.error("Error parsing local storage data:", e);
+                document.getElementById('save-status').textContent = 'Local Load Error';
+                properties = [];
+                currentPropertyId = null;
+                return false;
+            }
+        }
+        document.getElementById('save-status').textContent = 'No local data found.';
+        return false;
+    };
+
+    /** Saves the entire properties array and current ID to localStorage. */
+    const saveDataToLocal = () => {
+        document.getElementById('save-status').textContent = 'Saving locally...';
+        const dataToSave = {
+            properties: properties.map(p => ({
+                id: p.id,
+                name: p.name,
+                data: { ...p.data }
+            })),
+            currentPropertyId: currentPropertyId,
+            lastUpdated: Date.now()
+        };
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave));
+            document.getElementById('save-status').textContent = 'Local Save Complete.';
+        } catch (error) {
+            console.error("Error saving data to local storage: ", error);
+            document.getElementById('save-status').textContent = 'Local Save Failed!';
+        }
+        setTimeout(() => { 
+            if(document.getElementById('save-status').textContent.startsWith('Local')) {
+                document.getElementById('save-status').textContent = 'Idle'; 
+            }
+        }, 3000);
+    };
+
+    /** Saves ONLY the current property data (inputs, notes, drawing) after a debounce. */
+    window.saveCurrentProperty = () => {
+        clearTimeout(saveTimeout);
+        saveTimeout = setTimeout(() => {
+            const currentProperty = getCurrentProperty();
+            if (!currentProperty) {
+                 calculateExpenses(); 
+                 return;
+            }
+
+            // 1. Gather Input Data (using parseFloat for numeric safety)
+            const updates = {
+                purchasePrice: parseFloat(document.getElementById('input_purchasePrice').value) || 0,
+                // UPDATED: Reading down payment as percentage
+                downPaymentPct: parseFloat(document.getElementById('input_downPayment').value) || 0,
+                monthlyRent: parseFloat(document.getElementById('input_monthlyRent').value) || 0,
+                mgmtRate: parseFloat(document.getElementById('input_mgmtRate').value) || 0,
+                leasingRate: parseFloat(document.getElementById('input_leasingRate').value) || 0,
+                vacancyRate: parseFloat(document.getElementById('input_vacancyRate').value) || 0,
+                tenantDamageRate: parseFloat(document.getElementById('input_tenantDamageRate').value) || 0,
+                annualReserve: parseFloat(document.getElementById('input_annualReserve').value) || 0,
+                principalMonthly: parseFloat(document.getElementById('input_principal').value) || 0,
+                profitMonthly: parseFloat(document.getElementById('input_profit').value) || 0,
+                propertyTaxMonthly: parseFloat(document.getElementById('input_propertyTax').value) || 0,
+                insuranceMonthly: parseFloat(document.getElementById('input_insurance').value) || 0,
+                hoaFeeMonthly: parseFloat(document.getElementById('input_hoaFee').value) || 0,
+                utilitiesOtherMonthly: parseFloat(document.getElementById('input_utilitiesOther').value) || 0,
+                propertySize: parseFloat(document.getElementById('input_propertySize').value) || 0,
+                
+                // Notepad Data 
+                notepadText: document.getElementById('notepad_text').value || "",
+                drawingData: canvasToDataURL() // Save the drawing data URL
+            };
+
+            // 2. Update Local State and Force Save Global Data
+            updateCurrentPropertyData(updates);
+            calculateExpenses(); // Recalculate and update UI based on new inputs
+            saveDataToLocal(); 
+        }, 1000); // Debounce for 1 second
+    };
+
+    /** Calculates all financial metrics and updates the display and chart. */
+    const calculateExpenses = () => {
+        const p = getCurrentProperty()?.data;
+        if (!p) {
+            document.getElementById('current-property-name').textContent = "No Property Selected";
+            document.getElementById('save-status').textContent = 'Please add a property.';
+            // Reset displays to zero/default
+            document.getElementById('monthlyCashFlowDisplay').textContent = toCurrency(0);
+            document.getElementById('annualCashFlowDisplay').textContent = toCurrency(0);
+            document.getElementById('totalAnnualRentDisplay').textContent = toCurrency(0);
+            document.getElementById('totalExpenseDisplay').textContent = toCurrency(0);
+            document.getElementById('capRateDisplay').textContent = toPercent(0);
+            document.getElementById('cocReturnDisplay').textContent = toPercent(0);
+            
+            // Display reset for the new element's content
+            const downPaymentDisplay = document.getElementById('calculatedDownPaymentDisplay');
+            if(downPaymentDisplay) downPaymentDisplay.textContent = toCurrency(0);
+
+            updateCashFlowStatus(0);
+            return;
+        }
+
+        // --- 0. Calculated Cash Invested ---
+        // CALCULATED: Absolute dollar amount from the percentage input
+        const downPaymentDollar = p.purchasePrice * (p.downPaymentPct / 100);
+        const cashInvested = downPaymentDollar; 
+
+
+        // --- 1. Annual Income ---
+        const annualGrossRent = p.monthlyRent * 12;
+
+        // --- 2. Monthly Abstract Operating Expenses (Based on Rent %) ---
+        const monthlyGrossRent = p.monthlyRent;
+        const mgmtFeeMonthly = monthlyGrossRent * (p.mgmtRate / 100);
+        const leasingFeeMonthly = monthlyGrossRent * (p.leasingRate / 100);
+        const vacancyAllowanceMonthly = monthlyGrossRent * (p.vacancyRate / 100);
+        const tenantDamageAllowanceMonthly = monthlyGrossRent * (p.tenantDamageRate / 100);
+        const annualReserveMonthly = p.annualReserve / 12;
+
+        // --- 3. Monthly Fixed Expenses (PITI + HOA + Other) ---
+        const debtServiceMonthly = p.principalMonthly + p.profitMonthly; // P + I
+        const taxesInsuranceHOA_Monthly = p.propertyTaxMonthly + p.insuranceMonthly + p.hoaFeeMonthly + p.utilitiesOtherMonthly; // T + I + HOA + O
+
+        // --- 4. Total Monthly and Annual Expenses ---
+        const totalAbstractMonthly = mgmtFeeMonthly + leasingFeeMonthly + vacancyAllowanceMonthly + tenantDamageAllowanceMonthly + annualReserveMonthly;
+        const totalFixedMonthly = debtServiceMonthly + taxesInsuranceHOA_Monthly;
+        
+        const totalMonthlyExpense = totalAbstractMonthly + totalFixedMonthly;
+        const totalAnnualExpense = totalMonthlyExpense * 12;
+
+        // --- 5. Net Cash Flow ---
+        const monthlyCashFlow = monthlyGrossRent - totalMonthlyExpense;
+        const annualCashFlow = monthlyCashFlow * 12;
+
+        // --- 6. Key Metrics ---
+        // cashInvested is already calculated above as downPaymentDollar
+        const NOI = annualGrossRent - (totalMonthlyExpense - debtServiceMonthly) * 12; // Net Operating Income (Gross Income - Operating Expenses)
+        const purchasePrice = p.purchasePrice;
+
+        const capRate = NOI / purchasePrice;
+        const cocReturn = cashInvested > 0 ? annualCashFlow / cashInvested : 0;
+
+        // --- 7. Update UI ---
+        document.getElementById('current-property-name').textContent = getCurrentProperty().name;
+
+        // Cash Flow Summary
+        document.getElementById('monthlyCashFlowDisplay').textContent = toCurrency(monthlyCashFlow);
+        document.getElementById('annualCashFlowDisplay').textContent = toCurrency(annualCashFlow);
+        updateCashFlowStatus(monthlyCashFlow);
+
+        // Key Metrics
+        document.getElementById('totalAnnualRentDisplay').textContent = toCurrency(annualGrossRent);
+        document.getElementById('totalExpenseDisplay').textContent = toCurrency(totalAnnualExpense);
+        
+        // Down Payment Dollar Display (Now in the input section)
+        const downPaymentDisplay = document.getElementById('calculatedDownPaymentDisplay');
+        if(downPaymentDisplay) downPaymentDisplay.textContent = toCurrency(downPaymentDollar);
+
+        document.getElementById('capRateDisplay').textContent = toPercent(capRate);
+        document.getElementById('cocReturnDisplay').textContent = toPercent(cocReturn);
+        
+        // Abstract Details
+        document.getElementById('display_mgmtFee').textContent = `${toCurrency(mgmtFeeMonthly)} /mo (${p.mgmtRate}%)`;
+        document.getElementById('display_leasingFee').textContent = `${toCurrency(leasingFeeMonthly)} /mo (${p.leasingRate}%)`;
+        document.getElementById('display_vacancyAllowance').textContent = `${toCurrency(vacancyAllowanceMonthly)} /mo (${p.vacancyRate}%)`;
+        document.getElementById('display_tenantDamageAllowance').textContent = `${toCurrency(tenantDamageAllowanceMonthly)} /mo (${p.tenantDamageRate}%)`;
+        document.getElementById('display_annualReserve').textContent = `${toCurrency(annualReserveMonthly)} /mo`;
+
+
+        // --- 8. Update Chart ---
+        updateChart(
+            mgmtFeeMonthly, leasingFeeMonthly, vacancyAllowanceMonthly, tenantDamageAllowanceMonthly, annualReserveMonthly,
+            p.principalMonthly, p.profitMonthly, p.propertyTaxMonthly, p.insuranceMonthly, p.hoaFeeMonthly, p.utilitiesOtherMonthly
+        );
+    };
+
+    /** Updates the status box color and text. */
+    const updateCashFlowStatus = (cf) => {
+        const container = document.getElementById('cash-flow-container');
+        const statusText = document.getElementById('cf-status');
+
+        container.classList.remove('cash-flow-positive', 'cash-flow-negative', 'cash-flow-neutral');
+
+        if (cf > 50) {
+            container.classList.add('cash-flow-positive');
+            statusText.innerHTML = 'Cash Flow **Positive!** 🚀';
+        } else if (cf < -50) {
+            container.classList.add('cash-flow-negative');
+            statusText.innerHTML = 'Cash Flow **Negative!** 🚨';
+        } else {
+            container.classList.add('cash-flow-neutral');
+            statusText.innerHTML = 'Cash Flow **Neutral.** ⚖️';
+        }
+    };
+    
+    /** Initializes/Updates the Chart.js visualization. */
+    const updateChart = (...monthlyExpenses) => {
+        const [
+            mgmtFee, leasingFee, vacancy, damage, reserve,
+            principal, interest, tax, insurance, hoa, utilities
+        ] = monthlyExpenses;
+
+        const data = {
+            labels: [
+                'Mgmt Fee', 'Leasing/TO', 'Vacancy', 'Repairs/Damage', 'Annual Reserve',
+                'Principal', 'Interest', 'Property Tax', 'Insurance', 'HOA Fee', 'Utilities/Other'
+            ],
+            datasets: [{
+                label: 'Monthly Expense Breakdown ($)',
+                data: [
+                    mgmtFee, leasingFee, vacancy, damage, reserve,
+                    principal, interest, tax, insurance, hoa, utilities
+                ].map(v => Math.round(v)),
+                backgroundColor: [
+                    '#f87171', '#fb923c', '#fcd34d', '#a3e635', '#4ade80',
+                    '#60a5fa', '#3b82f6', '#818cf8', '#a78bfa', '#c084fc', '#e879f9'
+                ],
+                hoverOffset: 4
+            }]
+        };
+
+        if (expenseChartInstance) {
+            expenseChartInstance.data.datasets[0].data = data.datasets[0].data;
+            expenseChartInstance.update();
+        } else {
+            const ctx = document.getElementById('expenseChart').getContext('2d');
+            expenseChartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: data,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'top' },
+                        title: { display: true, text: 'Monthly Expense Distribution', font: { size: 18 } }
+                    }
+                }
+            });
+        }
+    };
+
+    // --- Property Management ---
+    
+    /** Renders the list of properties in the sidebar. */
+    const renderPropertyList = () => {
+        const listContainer = document.getElementById('property-list');
+        listContainer.innerHTML = '';
+        if (properties.length === 0) {
+            listContainer.innerHTML = '<p class="text-gray-500 text-center mt-4">No properties added yet.</p>';
+            return;
+        }
+
+        properties.forEach(p => {
+            const isActive = p.id === currentPropertyId;
+            const item = document.createElement('div');
+            item.className = `property-item ${isActive ? 'active' : ''}`;
+            item.setAttribute('data-id', p.id);
+            item.innerHTML = `
+                <span class="font-medium text-gray-800 flex-grow truncate">${p.name}</span>
+                <div class="actions flex space-x-2">
+                    <button onclick="event.stopPropagation(); renameProperty('${p.id}')" title="Rename" class="text-blue-500 hover:text-blue-700 p-1">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                    </button>
+                    <button onclick="event.stopPropagation(); deleteProperty('${p.id}')" title="Delete" class="text-red-500 hover:text-red-700 p-1">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    </button>
+                </div>
+            `;
+            item.onclick = () => selectProperty(p.id);
+            listContainer.appendChild(item);
+        });
+    };
+
+    /** Selects a property, loads its data into inputs, and recalculates. */
+    const selectProperty = (id) => {
+        if (!id || id === currentPropertyId) return;
+
+        // 1. Save the previous property's current inputs/notes/drawing before switching
+        if (currentPropertyId) {
+            window.saveCurrentProperty();
+        }
+
+        currentPropertyId = id;
+        const current = getCurrentProperty();
+        if (current) {
+            // 2. Load the new property's data into the input fields
+            const data = current.data;
+            document.getElementById('input_purchasePrice').value = data.purchasePrice || 0;
+            // UPDATED: Loading percentage instead of dollar amount
+            document.getElementById('input_downPayment').value = data.downPaymentPct || 0;
+            document.getElementById('input_monthlyRent').value = data.monthlyRent || 0;
+            document.getElementById('input_mgmtRate').value = data.mgmtRate || 0;
+            document.getElementById('input_leasingRate').value = data.leasingRate || 0;
+            document.getElementById('input_vacancyRate').value = data.vacancyRate || 0;
+            document.getElementById('input_tenantDamageRate').value = data.tenantDamageRate || 0;
+            document.getElementById('input_annualReserve').value = data.annualReserve || 0;
+            document.getElementById('input_principal').value = data.principalMonthly || 0;
+            document.getElementById('input_profit').value = data.profitMonthly || 0;
+            document.getElementById('input_propertyTax').value = data.propertyTaxMonthly || 0;
+            document.getElementById('input_insurance').value = data.insuranceMonthly || 0;
+            document.getElementById('input_hoaFee').value = data.hoaFeeMonthly || 0;
+            document.getElementById('input_utilitiesOther').value = data.utilitiesOtherMonthly || 0;
+            document.getElementById('input_propertySize').value = data.propertySize || 0;
+
+            document.getElementById('notepad_text').value = data.notepadText || "";
+            dataURLToCanvas(data.drawingData || "");
+
+            // 3. Recalculate and update the UI
+            calculateExpenses();
+            renderPropertyList();
+        }
+        // Save state (which property is currently selected)
+        saveDataToLocal();
+    };
+
+    /** Adds a new property profile. */
+    window.addNewProperty = async (name = "New Property", isDefault = false) => {
+        let newName = name;
+        if (!isDefault) {
+             try {
+                newName = await showActionModal('prompt', 'Add New Property', 'Enter a name for the new property profile:', name);
+                if (!newName || newName.trim() === '') {
+                    return;
+                }
+            } catch (e) {
+                // User cancelled
+                return;
+            }
+        }
+
+        const newId = generateId();
+        const newProperty = {
+            id: newId,
+            name: newName,
+            data: { ...DEFAULT_PROPERTY_DATA }
+        };
+        properties.push(newProperty);
+        selectProperty(newId);
+        // Save the new property and the new selection
+        saveDataToLocal();
+    };
+    
+    /** Renames an existing property. */
+    window.renameProperty = async (id) => {
+        const property = properties.find(p => p.id === id);
+        if (!property) return;
+
+        try {
+            const newName = await showActionModal('prompt', 'Rename Property', `Enter a new name for **${property.name}**:`, property.name);
+            if (newName && newName.trim() !== '') {
+                property.name = newName.trim();
+                if (id === currentPropertyId) {
+                    document.getElementById('current-property-name').textContent = newName.trim();
+                }
+                renderPropertyList();
+                saveDataToLocal();
+            }
+        } catch (e) {
+            console.log("Rename cancelled or failed:", e);
+        }
+    };
+
+    /** Deletes a property profile. */
+    window.deleteProperty = async (id) => {
+        const property = properties.find(p => p.id === id);
+        if (!property) return;
+        
+        try {
+            await showActionModal('confirm', 'Delete Property', `Are you sure you want to delete **${property.name}**? This cannot be undone.`);
+            
+            const index = properties.findIndex(p => p.id === id);
+            if (index > -1) {
+                properties.splice(index, 1);
+                
+                // If the current property was deleted, select the first one, or null
+                if (currentPropertyId === id) {
+                    currentPropertyId = properties.length > 0 ? properties[0].id : null;
+                }
+
+                if (currentPropertyId) {
+                    selectProperty(currentPropertyId);
+                } else {
+                    addNewProperty('Starter Property', true);
+                }
+                
+                renderPropertyList();
+                saveDataToLocal();
+            }
+        } catch (e) {
+            console.log("Delete cancelled or failed:", e);
+        }
+    };
+
+    // --- Notepad and Drawing Canvas Logic ---
+
+    let isDrawing = false;
+    let lastX = 0;
+    let lastY = 0;
+    let ctx;
+    let canvas;
+
+    const canvasToDataURL = () => canvas.toDataURL();
+    const dataURLToCanvas = (dataURL) => {
+        if (!ctx) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (dataURL) {
+            const img = new Image();
+            img.onload = () => {
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            };
+            img.src = dataURL;
+        }
+    };
+
+    const draw = (e) => {
+        if (!isDrawing) return;
+        const rect = canvas.getBoundingClientRect();
+        let clientX, clientY;
+
+        if (e.touches && e.touches.length > 0) {
+            clientX = e.touches[0].clientX;
+            clientY = e.touches[0].clientY;
+        } else {
+            clientX = e.clientX;
+            clientY = e.clientY;
+        }
+
+        const currentX = clientX - rect.left;
+        const currentY = clientY - rect.top;
+
+        ctx.beginPath();
+        ctx.moveTo(lastX, lastY);
+        ctx.lineTo(currentX, currentY);
+        ctx.stroke();
+
+        [lastX, lastY] = [currentX, currentY];
+        window.saveCurrentProperty();
+    };
+
+    const startDrawing = (e) => {
+        isDrawing = true;
+        const rect = canvas.getBoundingClientRect();
+        let clientX, clientY;
+
+        if (e.touches && e.touches.length > 0) {
+            clientX = e.touches[0].clientX;
+            clientY = e.touches[0].clientY;
+        } else {
+            clientX = e.clientX;
+            clientY = e.clientY;
+        }
+        
+        [lastX, lastY] = [clientX - rect.left, clientY - rect.top];
+        e.preventDefault(); // Prevent scrolling on touch devices
+    };
+
+    const stopDrawing = () => {
+        isDrawing = false;
+    };
+    
+    const setupDrawingCanvas = () => {
+        canvas = document.getElementById('drawing_canvas');
+        const container = document.getElementById('drawing-container');
+        ctx = canvas.getContext('2d');
+        
+        // Function to resize canvas to fit container
+        const resizeCanvas = () => {
+            const tempCanvas = document.createElement('canvas');
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCanvas.width = canvas.width;
+            tempCanvas.height = canvas.height;
+            tempCtx.drawImage(canvas, 0, 0);
+
+            const containerWidth = container.clientWidth;
+            const containerHeight = container.clientHeight;
+            
+            canvas.width = containerWidth;
+            canvas.height = containerHeight;
+            
+            // Redraw content after resize
+            const currentProperty = getCurrentProperty();
+            if (currentProperty) {
+                dataURLToCanvas(currentProperty.data.drawingData);
+            }
+            
+            // Set initial drawing styles
+            ctx.strokeStyle = document.getElementById('color_picker').value;
+            ctx.lineWidth = document.getElementById('line_thickness').value;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+        };
+
+        // Resize on load and window resize
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // Event Listeners for drawing
+        canvas.addEventListener('mousedown', startDrawing);
+        canvas.addEventListener('mousemove', draw);
+        canvas.addEventListener('mouseup', stopDrawing);
+        canvas.addEventListener('mouseout', stopDrawing);
+        
+        // Touch events for mobile
+        canvas.addEventListener('touchstart', startDrawing);
+        canvas.addEventListener('touchmove', draw);
+        canvas.addEventListener('touchend', stopDrawing);
+        canvas.addEventListener('touchcancel', stopDrawing);
+
+        // Color and Thickness controls
+        document.getElementById('color_picker').addEventListener('input', (e) => ctx.strokeStyle = e.target.value);
+        document.querySelectorAll('.color-select-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const color = btn.getAttribute('data-color');
+                document.getElementById('color_picker').value = color;
+                ctx.strokeStyle = color;
+            });
+        });
+        document.getElementById('line_thickness').addEventListener('input', (e) => ctx.lineWidth = e.target.value);
+        document.getElementById('clear_canvas_btn').addEventListener('click', () => {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const currentProperty = getCurrentProperty();
+            if (currentProperty) {
+                currentProperty.data.drawingData = ''; // Clear local data
+                saveDataToLocal();
+            }
+        });
+    };
+
+    // --- Application Initialization ---
+
+    const initializeApp = () => {
+        // 1. Load data from local storage
+        loadDataFromLocal();
+
+        // 2. Set up drawing canvas (must happen early for global context)
+        setupDrawingCanvas();
+
+        // 3. Initialize properties if none exist (First run)
+        if (properties.length === 0) {
+            addNewProperty('Starter Property', true);
+        } else {
+            // Select the stored property or the first one
+            selectProperty(currentPropertyId || properties[0].id);
+        }
+
+        // 4. Setup Event Listeners
+
+        // Sidebar toggle for mobile
+        const sidebar = document.getElementById('sidebar');
+        const mainContent = document.getElementById('main-content');
+        document.getElementById('sidebar-toggle-btn').addEventListener('click', () => {
+            sidebar.classList.toggle('-translate-x-full');
+            // Optional: Visually push content slightly on open
+            // mainContent.classList.toggle('lg:ml-72', sidebar.classList.contains('-translate-x-full'));
+        });
+
+        // Notepad modal control
+        const notepadModal = document.getElementById('notepad-modal');
+        document.getElementById('open-notepad-btn').addEventListener('click', () => {
+            notepadModal.style.display = 'flex';
+        });
+        document.getElementById('close-notepad-btn').addEventListener('click', () => {
+            notepadModal.style.display = 'none';
+        });
+
+        // Notepad tab switching
+        const textTab = document.getElementById('tab_text');
+        const drawTab = document.getElementById('tab_draw');
+        const textContent = document.getElementById('notepad-content-text');
+        const drawContent = document.getElementById('notepad-content-draw');
+
+        const switchTab = (isText) => {
+            if (isText) {
+                textContent.classList.remove('hidden');
+                drawContent.classList.add('hidden');
+                textTab.classList.add('text-blue-600', 'border-blue-600');
+                textTab.classList.remove('text-gray-600', 'border-transparent');
+                drawTab.classList.remove('text-blue-600', 'border-blue-600');
+                drawTab.classList.add('text-gray-600', 'border-transparent');
+            } else {
+                drawContent.classList.remove('hidden');
+                textContent.classList.add('hidden');
+                drawTab.classList.add('text-blue-600', 'border-blue-600');
+                drawTab.classList.remove('text-gray-600', 'border-transparent');
+                textTab.classList.remove('text-blue-600', 'border-blue-600');
+                textTab.classList.add('text-gray-600', 'border-transparent');
+            }
+        };
+
+        textTab.addEventListener('click', () => switchTab(true));
+        drawTab.addEventListener('click', () => switchTab(false));
+
+        // Auto-save notepad text
+        document.getElementById('notepad_text').addEventListener('input', window.saveCurrentProperty);
+    };
+
+    // Start the application when the window loads
+    window.onload = initializeApp;
+
+</script>
+</body>
+</html>
