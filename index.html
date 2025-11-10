@@ -244,10 +244,19 @@
                                 <label for="input_mgmtRate">Management (%)</label>
                                 <input type="number" id="input_mgmtRate" placeholder="8" min="0" max="100">
                             </div>
+                            
+                            <!-- UPDATED: SPLIT INPUT FOR REPAIR RATE -->
                             <div class="input-group">
-                                <label for="input_leasingRate">Repair/Leasing T'n-Over (%)</label>
-                                <input type="number" id="input_leasingRate" placeholder="5" min="0" max="100">
+                                <label for="input_repairRate">Repair Rate (%)</label>
+                                <input type="number" id="input_repairRate" placeholder="3" min="0" max="100">
                             </div>
+
+                            <!-- UPDATED: NEW INPUT FOR LEASING TURNOVER RATE -->
+                            <div class="input-group">
+                                <label for="input_leasingTurnoverRate">Leasing Turnover (%)</label>
+                                <input type="number" id="input_leasingTurnoverRate" placeholder="2" min="0" max="100">
+                            </div>
+
                             <div class="input-group">
                                 <label for="input_vacancyRate">Vacancy Allowance (%)</label>
                                 <input type="number" id="input_vacancyRate" placeholder="5" min="0" max="100">
@@ -349,7 +358,7 @@
                             <h3 class="text-xl font-semibold text-gray-700 mt-4 mb-3">Estimated Monthly Abstract Expenses (Based on Rent)</h3>
                             <ul class="space-y-1 text-gray-600">
                                 <li class="flex justify-between"><span>Management Fee:</span><span id="display_mgmtFee" class="font-medium text-right">$0 /mo (0%)</span></li>
-                                <li class="flex justify-between"><span>Repair/Leasing Turnover:</span><span id="display_leasingFee" class="font-medium text-right">$0 /mo (0%)</span></li>
+                                <li class="flex justify-between"><span>Repair & Leasing Turnover:</span><span id="display_leasingFee" class="font-medium text-right">$0 /mo (0%)</span></li>
                                 <li class="flex justify-between"><span>Vacancy Allowance:</span><span id="display_vacancyAllowance" class="font-medium text-right">$0 /mo (0%)</span></li>
                                 <li class="flex justify-between"><span>CapEx Reserve:</span><span id="display_tenantDamageAllowance" class="font-medium text-right">$0 /mo (0%)</span></li>
                             </ul>
@@ -381,13 +390,17 @@
     const toPercent = n => isNaN(n) || n === Infinity ? "0.00%" : (n * 100).toFixed(2) + '%';
     const generateId = () => Date.now().toString(36) + Math.random().toString(36).substring(2);
     
-    // --- DEFAULT PROPERTY DATA ---
+    // --- DEFAULT PROPERTY DATA (Updated to use separate repair/leasing rates) ---
     const DEFAULT_PROPERTY_DATA = {
         purchasePrice: 250000,
         downPaymentPct: 20, 
         monthlyRent: 2000,
         mgmtRate: 8, 
-        leasingRate: 5, // Repurposed for Repair/Leasing Turnover
+        
+        // NEW SPLIT INPUTS
+        repairRate: 3,
+        leasingTurnoverRate: 2, 
+        
         vacancyRate: 5, // Vacancy Allowance
         tenantDamageRate: 5, // Repurposed for CapEx Reserve
         annualReserve: 0, // Removed, now calculated via percentage
@@ -541,7 +554,11 @@
                 downPaymentPct: parseFloat(document.getElementById('input_downPayment').value) || 0,
                 monthlyRent: parseFloat(document.getElementById('input_monthlyRent').value) || 0,
                 mgmtRate: parseFloat(document.getElementById('input_mgmtRate').value) || 0,
-                leasingRate: parseFloat(document.getElementById('input_leasingRate').value) || 0,
+                
+                // UPDATED: Save separate repair and leasing rates
+                repairRate: parseFloat(document.getElementById('input_repairRate').value) || 0,
+                leasingTurnoverRate: parseFloat(document.getElementById('input_leasingTurnoverRate').value) || 0,
+                
                 vacancyRate: parseFloat(document.getElementById('input_vacancyRate').value) || 0,
                 tenantDamageRate: parseFloat(document.getElementById('input_tenantDamageRate').value) || 0,
                 annualReserve: parseFloat(document.getElementById('input_annualReserve').value) || 0, // Kept for structure but unused
@@ -619,11 +636,16 @@
         // --- 3. Abstract Operating Expenses (Based on Monthly Rent) ---
         const monthlyRent = data.monthlyRent;
         const monthlyMgmtFee = monthlyRent * (data.mgmtRate / 100);
-        const monthlyLeasingFee = monthlyRent * (data.leasingRate / 100); // Repair/Leasing Turnover
+        
+        // UPDATED: Calculate combined rate for Repairs and Leasing Turnover
+        const combinedRepairLeasingRate = (data.repairRate || 0) + (data.leasingTurnoverRate || 0);
+        const monthlyRepairLeasingFee = monthlyRent * (combinedRepairLeasingRate / 100); 
+
         const monthlyVacancyAllowance = monthlyRent * (data.vacancyRate / 100); // Vacancy Allowance
         const monthlyCapExReserve = monthlyRent * (data.tenantDamageRate / 100); // CapEx Reserve
 
-        const totalAbstractExpenses = monthlyMgmtFee + monthlyLeasingFee + monthlyVacancyAllowance + monthlyCapExReserve;
+        // UPDATED: Use the combined repair/leasing fee
+        const totalAbstractExpenses = monthlyMgmtFee + monthlyRepairLeasingFee + monthlyVacancyAllowance + monthlyCapExReserve;
 
         // --- 4. Total Monthly Expenses (PITI + Fees) ---
         const totalMonthlyExpenses = 
@@ -663,7 +685,10 @@
         
         // Expense Breakdown
         document.getElementById('display_mgmtFee').textContent = `${toCurrency(monthlyMgmtFee)} /mo (${data.mgmtRate.toFixed(1)}%)`;
-        document.getElementById('display_leasingFee').textContent = `${toCurrency(monthlyLeasingFee)} /mo (${data.leasingRate.toFixed(1)}%)`;
+        
+        // UPDATED: Display combined Repair & Leasing Turnover fee and percentage
+        document.getElementById('display_leasingFee').textContent = `${toCurrency(monthlyRepairLeasingFee)} /mo (${combinedRepairLeasingRate.toFixed(1)}%)`;
+        
         document.getElementById('display_vacancyAllowance').textContent = `${toCurrency(monthlyVacancyAllowance)} /mo (${data.vacancyRate.toFixed(1)}%)`;
         document.getElementById('display_tenantDamageAllowance').textContent = `${toCurrency(monthlyCapExReserve)} /mo (${data.tenantDamageRate.toFixed(1)}%)`;
         
@@ -847,10 +872,20 @@
         
         // Abstract Expense Inputs
         document.getElementById('input_mgmtRate').value = currentProperty.data.mgmtRate;
-        document.getElementById('input_leasingRate').value = currentProperty.data.leasingRate;
         document.getElementById('input_vacancyRate').value = currentProperty.data.vacancyRate;
         document.getElementById('input_tenantDamageRate').value = currentProperty.data.tenantDamageRate;
         document.getElementById('input_annualReserve').value = currentProperty.data.annualReserve;
+        
+        // UPDATED: Load separate repair and leasing rates
+        const oldLeasingRate = currentProperty.data.leasingRate; // Check for old combined field for migration
+        
+        document.getElementById('input_repairRate').value = currentProperty.data.repairRate !== undefined 
+            ? currentProperty.data.repairRate 
+            : (oldLeasingRate !== undefined ? (oldLeasingRate / 2) : DEFAULT_PROPERTY_DATA.repairRate);
+        
+        document.getElementById('input_leasingTurnoverRate').value = currentProperty.data.leasingTurnoverRate !== undefined 
+            ? currentProperty.data.leasingTurnoverRate 
+            : (oldLeasingRate !== undefined ? (oldLeasingRate / 2) : DEFAULT_PROPERTY_DATA.leasingTurnoverRate);
         
         // Fixed Expense Inputs (Insurance/HOA)
         document.getElementById('input_insurance').value = currentProperty.data.insuranceMonthly;
